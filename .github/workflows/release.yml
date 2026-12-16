@@ -1,0 +1,169 @@
+name: Opti-PC - Tests et publication
+on:
+  push:
+    branches: [main]
+    paths:
+      - release-request.txt
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publier après réussite des tests
+        type: boolean
+        default: false
+      version:
+        description: Version exacte à publier (ex. 2.1.0), vide pour un test seul
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: opti-pc-publication
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{steps.package.outputs.version}}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: Vérifier la syntaxe et les tests
+        run: |
+          python -m py_compile optimizer.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Créer et contrôler les ZIP
+        id: package
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{inputs.version}}
+          MANUAL_PUBLISH: ${{inputs.publish}}
+        run: |
+          python - <<'PY'
+          import ast, hashlib, os, re, zipfile
+          from pathlib import Path
+          code = Path("optimizer.py").read_bytes()
+          compile(code, "optimizer.py", "exec")
+          versions = [ast.literal_eval(node.value) for node in ast.parse(code).body
+                      if isinstance(node, ast.Assign)
+                      and any(isinstance(t, ast.Name) and t.id == "VERSION" for t in node.targets)]
+          if len(versions) != 1 or not isinstance(versions[0], str):
+              raise SystemExit("Une unique constante VERSION est requise.")
+          version = versions[0]
+          if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
+              raise SystemExit("VERSION invalide.")
+          requested = os.environ.get("REQUESTED_VERSION", "").strip()
+          if os.environ["GITHUB_EVENT_NAME"] == "push":
+              requested = Path("release-request.txt").read_text(encoding="utf-8").strip()
+              if requested != version:
+                  raise SystemExit("Demande de publication différente de VERSION.")
+          elif os.environ.get("MANUAL_PUBLISH") == "true" and requested != version:
+              raise SystemExit("La version approuvée doit correspondre exactement à VERSION.")
+          elif requested and requested != version:
+              raise SystemExit("La version demandée ne correspond pas au code.")
+          out = Path("dist")
+          out.mkdir(exist_ok=True)
+          update = out / "PC-Optimizer-AI-update.zip"
+          full = out / f"PC-Optimizer-AI-v{version}.zip"
+          def make_zip(path, entries):
+              with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
+                  for name, data in entries.items():
+                      info = zipfile.ZipInfo(name, (2020, 1, 1, 0, 0, 0))
+                      info.compress_type = zipfile.ZIP_DEFLATED
+                      z.writestr(info, data)
+              with zipfile.ZipFile(path) as z:
+                  assert z.testzip() is None
+                  assert z.namelist() == list(entries)
+                  assert all(z.read(name) == data for name, data in entries.items())
+          make_zip(update, {"optimizer.py": code})
+          if max(len(code), update.stat().st_size) > 8 * 1024 * 1024:
+              raise SystemExit("Archive trop grande pour la mise à jour existante.")
+          make_zip(full, {"PC-Optimizer-AI/" + name: Path(name).read_bytes()
+                          for name in ("optimizer.py", "Lancer.bat", "LISEZ-MOI.txt")})
+          with (out / "SHA256SUMS.txt").open("w", encoding="ascii", newline="\n") as f:
+              for p in (update, full):
+                  f.write(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"version={version}\n")
+          print("Archives validées :", version)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: opti-pc-tested
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: opti-pc-tested
+          path: dist
+      - name: Publier les ZIP testés
+        shell: bash
+        env:
+          GH_TOKEN: ${{github.token}}
+          GH_REPO: ${{github.repository}}
+          VERSION: ${{needs.build.outputs.version}}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" > existing.json
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" > tags.json
+          python - <<'PY'
+          import json, os, re
+          version = os.environ["VERSION"]
+          pattern = r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+          if not re.fullmatch(pattern, version):
+              raise SystemExit("Version invalide")
+          target = tuple(map(int, version.split(".")))
+          tag = "v" + version
+          if any(x["ref"] == "refs/tags/" + tag for x in json.load(open("tags.json"))):
+              raise SystemExit("Tag déjà existant : refus de remplacer une version.")
+          for page in json.load(open("existing.json")):
+              for release in page:
+                  if release["tag_name"] == tag:
+                      raise SystemExit("Release déjà existante : aucun écrasement.")
+                  match = re.fullmatch(pattern, release["tag_name"])
+                  if match and not release["draft"] and not release["prerelease"]:
+                      if tuple(map(int, match.groups())) >= target:
+                          raise SystemExit("La version doit être supérieure à toutes les versions stables.")
+          PY
+          gh release create "$tag" "dist/PC-Optimizer-AI-update.zip" "dist/PC-Optimizer-AI-v$VERSION.zip" "dist/SHA256SUMS.txt" \
+            --draft --target "$GITHUB_SHA" --title "PC Optimizer AI V$VERSION" \
+            --notes "Version construite depuis le commit $GITHUB_SHA. Tests automatisés réussis. L'installation sur le PC reste soumise à confirmation."
+          gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" > uploaded.json
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          tag = "v" + os.environ["VERSION"]
+          releases = [r for page in json.load(open("uploaded.json")) for r in page if r["tag_name"] == tag]
+          if len(releases) != 1 or not releases[0]["draft"]:
+              raise SystemExit("Brouillon introuvable.")
+          assets = {a["name"]: a for a in releases[0]["assets"]}
+          paths = list(Path("dist").iterdir())
+          if set(assets) != {p.name for p in paths}:
+              raise SystemExit("Fichiers joints inattendus.")
+          for p in paths:
+              a = assets[p.name]
+              data = p.read_bytes()
+              if a["state"] != "uploaded" or a["size"] != len(data) or a.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
+                  raise SystemExit("Empreinte GitHub incorrecte : " + p.name)
+          PY
+          gh release edit "$tag" --draft=false --latest --prerelease=false
