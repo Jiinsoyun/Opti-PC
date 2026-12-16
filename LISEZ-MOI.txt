@@ -1,0 +1,81 @@
+PC OPTIMIZER AI — VERSION 2.0.0 (prototype local consolidé)
+=============================================
+Windows 11, français, mode SAFE, manuel uniquement.
+
+INSTALLATION
+1. Décompresser intégralement le ZIP dans un dossier de votre choix.
+2. Installer Python 3.11 ou plus récent depuis https://www.python.org/downloads/windows/ si nécessaire. Conserver Tcl/Tk et le lanceur Python. Cocher « Add Python to PATH » si proposé.
+3. Double-cliquer sur Lancer.bat. Si Windows affiche un avertissement, vérifier les fichiers sources avant de continuer. Ne pas désactiver les protections Windows.
+4. Ne pas lancer le programme en administrateur. Seule la réparation système demande une élévation via Windows.
+Aucun module Python externe, aucune clé API, aucun service en arrière-plan.
+
+UTILISATION
+Commencer par Tableau de bord. Chaque outil affiche une analyse ou une proposition. « Appliquer le plan » demande confirmation. Les commandes écrites sont reconnues par mots-clés, pas par un modèle IA. Les commandes inconnues ne sont pas exécutées.
+
+OUTILS
+- Nettoyage : déplace les fichiers ordinaires de LocalAppData/Temp âgés de plus de sept jours en quarantaine. Fermer les applications avant le nettoyage. Certains fichiers peuvent être nécessaires malgré leur âge. Les fichiers verrouillés sont ignorés en cas d'erreur.
+- Vider la quarantaine : suppression définitive, double confirmation. L'espace n'est libéré qu'à ce stade. Ne pas utiliser avant d'avoir vérifié que tout fonctionne.
+- Démarrage : inventaire et ouverture des paramètres Windows.
+- RAM/CPU : inventaire des processus et ouverture du gestionnaire des tâches. Pas de purge RAM ni d'arrêt forcé.
+- Gaming : ouvre les paramètres du Mode Jeu, à activer manuellement.
+- Températures : NVIDIA via nvidia-smi, si disponible. Les zones ACPI ne représentent pas nécessairement le CPU. Pas de monitoring continu.
+- Gros fichiers : recherche dans un dossier choisi, seuil 100 Mo. Aucune suppression.
+- Désinstallation : liste indicative et ouverture de la page Applications installées. Choix et confirmation dans Windows.
+- Réparation : DISM puis SFC dans une console administrateur. La console affiche le résultat ; le logiciel ne vérifie pas le succès. Sauvegarder ses documents avant de lancer.
+- Bureau : déplace les fichiers reconnus par extension dans un nouveau dossier daté. Aucun raccourci ni sous-dossier existant déplacé. Attention à la synchronisation OneDrive.
+- Mises à jour : historique partiel et ouverture de Windows Update pour lancer une recherche manuelle.
+
+RESTAURATION ET JOURNAL
+%LOCALAPPDATA%\PCOptimizerAI contient journal.txt et Quarantaine.
+Les dossiers de quarantaine et les dossiers de bureau trié contiennent manifest.jsonl, une liste des chemins source et destination. Pour restaurer un fichier, le remettre manuellement à son emplacement source, sans écraser un fichier existant. Ne pas supprimer le manifeste avant d'avoir fini.
+Le journal peut contenir des chemins et des noms de logiciels : ne pas le partager sans vérification.
+
+LIMITES
+Prototype non testé sur une machine Windows réelle. La syntaxe Python a été vérifiée sur Linux. Aucun gain de FPS garanti. Aucune action automatique sur le registre, les services, les pilotes ou l'antivirus. Pas de véritable intelligence artificielle conversationnelle à ce stade. Aucune tâche planifiée. Pour désinstaller l'application, fermer la fenêtre puis supprimer son dossier ; conserver le dossier de données tant que des fichiers doivent être restaurés.
+
+NOUVEAU — VERSION 1.1.0 : MISES À JOUR DU LOGICIEL
+==================================================
+Fermer la V1.0 avant d'extraire cette archive dans son dossier (ou dans un nouveau dossier). Les données dans %LOCALAPPDATA%\PCOptimizerAI sont conservées. Garder une copie de la V1.0 si souhaité. Lancer Lancer.bat.
+
+1. Créer un dépôt GitHub PUBLIC que vous contrôlez, par exemple PC-Optimizer-AI, sur https://github.com/new. Ne jamais y déposer vos journaux, fichiers personnels ou données de quarantaine.
+2. Dans le logiciel, cliquer Configurer GitHub et saisir votre identifiant/dépôt (ou son URL GitHub). Confirmer uniquement un dépôt de confiance. Aucun mot de passe ni jeton nécessaire. Laisser vide pour désactiver la recherche automatique.
+3. Le logiciel vérifie les versions stables à l'ouverture, si un dépôt est configuré, et sur demande (MAJ logiciel). La recherche n'installe rien. Cliquer Appliquer le plan puis confirmer pour télécharger, vérifier et remplacer optimizer.py. Relancer Lancer.bat après fermeture de la fenêtre.
+4. Restaurer une version permet de choisir une sauvegarde créée par ce mécanisme, puis de la réinstaller après confirmation. Chaque remplacement crée d'abord une sauvegarde, spécifique au chemin d'installation, sous %LOCALAPPDATA%\PCOptimizerAI\Versions. En cas de problème au démarrage, copier manuellement une sauvegarde de ce dossier sous le nom optimizer.py dans le dossier du logiciel, après l'avoir fermé. Ne pas supprimer les sauvegardes sans vérification.
+
+PUBLIER UNE VERSION (propriétaire du dépôt)
+Dans GitHub, ouvrir Releases > Draft a new release. Créer un tag v1.1.0 pour la version initiale ; pour une future version, utiliser un numéro supérieur, par exemple v1.2.0. Ne pas cocher pre-release. Ajouter comme fichier joint le ZIP PC-Optimizer-AI-update.zip fourni séparément, puis publier. Il ne faut pas utiliser le ZIP d'installation complet ni le ZIP source automatique de GitHub. Les futures archives doivent contenir uniquement optimizer.py à la racine, avec VERSION correspondant au tag et une taille inférieure à 8 Mio. Le programme contrôle la taille et l'empreinte SHA-256 fournies par GitHub et refuse les archives non conformes. La V1.1.0 ne réinstallera pas sa propre version. Une mise à jour plus récente doit être publiée pour tester le parcours réel.
+
+LIMITES ET SÉCURITÉ
+Le dépôt n'est pas préconfiguré ni créé. Les versions ne sont ni développées ni publiées automatiquement. Le SHA-256 vérifie l'intégrité, pas la fiabilité du propriétaire du dépôt : ne jamais accepter une source inconnue. Les vérifications utilisent Internet (GitHub reçoit les requêtes habituelles, dont l'adresse IP et la version du logiciel), mais ne transmettent pas les fichiers du PC. Les mises à jour ne remplacent que optimizer.py ; le lanceur et le guide ne sont pas mis à jour automatiquement. Pas de signature indépendante. Fermer les autres instances du logiciel avant mise à jour. Aucun test de l'interface ni d'installation réelle sous Windows n'a été effectué. Les tests locaux vérifient la syntaxe, les archives, le contrôle d'intégrité et le remplacement/restauration dans un dossier de test.
+
+VERSION CONSOLIDÉE 2.0.0 — BÊTA
+================================
+Les outils V1.1 sont conservés. Version préconfigurée pour Jiinsoyun/Opti-PC si aucun dépôt n'est déjà enregistré. Si une ancienne configuration existe, elle reste prioritaire : Configurer GitHub permet de la modifier. Aucun téléchargement de code n'est installé automatiquement. La recherche d'une Release stable fonctionne uniquement une fois la publication effectuée.
+
+NOUVEAUTÉS
+- Interface : thème sombre, nouveaux outils.
+- Monitoring : une fenêtre graphique CPU/RAM/GPU, température NVIDIA si disponible. Mesures environ toutes les 3 secondes (plus le temps de lecture). Fermez la fenêtre pour arrêter. Pas de capteur CPU fiable ajouté. Pas de surveillance quand l'application est fermée.
+- Gaming : diagnostic des profils d'alimentation et ouverture des paramètres Windows. Pas d'overclocking, de désactivation des protections ou de gain de FPS garanti.
+- Assistant IA : réponses en français et proposition d'un outil parmi une liste fermée. Même après acceptation de la proposition, toute action modifiant le PC exige la confirmation habituelle. Pas d'exécution de code produit par l'IA.
+- Préférences : texte saisi volontairement, local, modifiable. Pas de collecte automatique des habitudes. Ne pas y mettre de données sensibles.
+- Dictée : un enregistrement ponctuel via le moteur de reconnaissance français de Windows, uniquement après confirmation. Le résultat est inséré dans la zone de commande pour relecture, sans exécution. La disponibilité dépend des composants vocaux installés. Pas de voix de synthèse.
+- Analyse d'image : sélectionner une capture PNG/JPEG déjà vérifiée par vous, de 8 Mio maximum. Pas de capture automatique, ni de surveillance de l'écran. Ne pas choisir d'image sensible.
+- Contrôle : ouverture, après confirmation, du bloc-notes, de la calculatrice, de l'explorateur ou du gestionnaire des tâches. Pas de pilotage souris/clavier général.
+
+IA LOCALE FACULTATIVE (le reste du logiciel fonctionne sans Ollama)
+1. Télécharger Ollama pour Windows sur https://ollama.com/download/windows. Configurer Ollama en mode local uniquement, notamment OLLAMA_NO_CLOUD=1 si disponible (voir sa documentation), et redémarrer Ollama après modification. Ne pas utiliser de modèle cloud ni exposer le port 11434 au réseau.
+2. Dans un terminal Windows, saisir : ollama pull qwen2.5:3b
+3. Laisser Ollama démarré. Dans Préférences IA, garder le nom exact qwen2.5:3b. Pour la vision, télécharger un modèle local compatible (par exemple ollama pull llava:7b) et sélectionner son nom exact dans les préférences avant l'analyse. La vision est facultative et peut être lente ou manquer de VRAM.
+4. Assistant IA local répond à une question ; IA : proposer un outil propose une action parmi un ensemble limité. Le modèle peut se tromper : vérifier ses réponses et les plans affichés. L'application utilise uniquement l'API sur 127.0.0.1:11434, sans proxy ni redirection, et refuse les modèles cloud identifiables. La configuration du service Ollama reste sous votre contrôle.
+5. Le journal ne conserve pas le texte de la dictée ou des réponses IA de cette version. Les préférences sont dans %LOCALAPPDATA%\PCOptimizerAI\preferences.json. Effacer le champ Préférences pour retirer le texte enregistré. Les journaux Windows, Ollama et autres logiciels obéissent à leurs propres réglages.
+
+PUBLICATION
+Ouvrir https://github.com/Jiinsoyun/Opti-PC/releases/new ; saisir le tag v2.0.0, titre Opti-PC 2.0.0 beta, laisser décochée la case pre-release si vous souhaitez que V1.1 détecte cette version, joindre PC-Optimizer-AI-update.zip et publier. Cette version est expérimentalement consolidée, même si le canal GitHub est stable pour la compatibilité avec l'ancien programme. Pour des tests avant publication, installer le ZIP complet manuellement. Aucun jeton ni secret ne doit être transmis. La mise à jour est limitée à optimizer.py. Aucun test sur un Windows réel n'a encore été réalisé.
+
+
+VERSION 2.1.0 — NETTOYAGE ET GAMING
+===================================
+Trois boutons en haut : Nettoyer les fichiers inutiles, Optimiser pour jouer, Quitter le profil Gaming.
+Le nettoyage direct examine exclusivement LocalAppData/Temp, les fichiers ordinaires .tmp/.temp/.dmp/.etl de plus de sept jours, 150 maximum par passage, triés par taille. La liste est complète pour le lot. Fermer les applications avant de confirmer. Les fichiers .dmp/.etl sont des traces de diagnostic potentiellement utiles ; renoncer si nécessaire. Double confirmation, suppression définitive, pas de corbeille. Les fichiers modifiés, non conformes ou verrouillés sont ignorés. La taille logique affichée ne garantit pas la quantité physique libérée. L'ancien nettoyage en quarantaine reste disponible.
+Gaming : détecte le profil Hautes performances Windows existant, propose de l'activer après confirmation, sauvegarde le profil précédent, vérifie le changement. Quitter le profil Gaming restaure le précédent après confirmation. Si le profil n'existe pas, aucun n'est créé. Le profil peut augmenter consommation et chaleur sans améliorer les FPS. Les processus les plus gourmands en RAM sont listés, mais pas fermés automatiquement. Activez le Mode Jeu dans les paramètres si nécessaire. Aucun overclocking ni suppression de shaders, aucune modification des services.
+Publication : tag v2.1.0, joindre exactement PC-Optimizer-AI-update.zip à une Release stable après test local. Le ZIP complet n'est pas le fichier de mise à jour. La version 2.0.0 peut télécharger cette archive après publication et confirmation. Tests Linux : filtrage des fichiers temporaires, liens, changements après analyse, activation/restauration simulée et validation de ZIP. Pas de test réel Windows.
