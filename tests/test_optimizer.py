@@ -1,0 +1,139 @@
+"""Tests hors réseau, hors interface et sans modification du vrai PC."""
+import hashlib
+import importlib.util
+import io
+import os
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+import zipfile
+
+SOURCE = Path(__file__).resolve().parents[1] / "optimizer.py"
+
+class OptimizerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        env = patch.dict(os.environ, {"LOCALAPPDATA": str(self.root)})
+        env.start()
+        self.addCleanup(env.stop)
+        spec = importlib.util.spec_from_file_location("optimizer_test", SOURCE)
+        self.app = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.app)
+
+    def test_version(self):
+        a = self.app
+        self.assertEqual(a.source_version(SOURCE.read_bytes()), a.VERSION)
+        self.assertLess(a.version_tuple("2.0.0"), a.version_tuple("v2.1.0"))
+        for bad in ("v2.1.0-beta", "2.01.0", "latest"):
+            with self.assertRaises(ValueError):
+                a.version_tuple(bad)
+
+    def test_repository(self):
+        a = self.app
+        self.assertEqual(a.valid_repo("https://github.com/Jiinsoyun/Opti-PC"), "Jiinsoyun/Opti-PC")
+        for bad in ("https://example.com/a/b", "owner/..", "owner/repo?x"):
+            with self.assertRaises(ValueError):
+                a.valid_repo(bad)
+
+    def archive(self, code, name="optimizer.py"):
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr(name, code)
+        data = f.getvalue()
+        return data, {"size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+                      "tag": "v" + self.app.VERSION}
+
+    def test_update_integrity(self):
+        a = self.app
+        code = SOURCE.read_bytes()
+        data, release = self.archive(code)
+        self.assertEqual(a.unpack_update(data, release), code)
+        with self.assertRaises(ValueError):
+            a.unpack_update(data + b"x", release)
+        with self.assertRaises(ValueError):
+            a.unpack_update(data, dict(release, digest="sha256:" + "0"*64))
+        with self.assertRaises(ValueError):
+            a.unpack_update(data, dict(release, tag="v0.0.0"))
+
+    def test_update_archive_rejects_wrong_path(self):
+        data, release = self.archive(SOURCE.read_bytes(), "../optimizer.py")
+        with self.assertRaises(ValueError):
+            self.app.unpack_update(data, release)
+
+    def test_update_backup(self):
+        a = self.app
+        source = self.root / "optimizer.py"
+        old = b"VERSION = '1.0.0'\n"
+        source.write_bytes(old)
+        new = SOURCE.read_bytes()
+        with patch.object(a, "SOURCE", source), patch.object(a, "BACKUPS", self.root / "backups"):
+            backup = a.replace_source(new)
+            self.assertEqual(backup.read_bytes(), old)
+            self.assertEqual(source.read_bytes(), new)
+            a.replace_source(backup.read_bytes())
+            self.assertEqual(source.read_bytes(), old)
+
+    def test_cleanup_protects_recent_personal_and_modified_files(self):
+        a = self.app
+        root = self.root / "Temp"
+        root.mkdir()
+        now = time.time()
+        paths = {name: root / name for name in ("old.tmp", "modified.temp", "recent.tmp", "photo.jpg")}
+        for name, p in paths.items():
+            p.write_bytes(b"test")
+            if name != "recent.tmp":
+                os.utime(p, (now - 10*86400, now - 10*86400))
+        outside = self.root / "outside.tmp"
+        outside.write_bytes(b"outside")
+        os.utime(outside, (now - 10*86400, now - 10*86400))
+        plan = a.targeted_temp_scan(root, now)
+        self.assertEqual({Path(row[0]).name for row in plan}, {"old.tmp", "modified.temp"})
+        paths["modified.temp"].write_bytes(b"changed")
+        count, freed, skipped = a.remove_targeted_temp(plan, root, now)
+        self.assertEqual((count, freed, len(skipped)), (1, 4, 1))
+        self.assertFalse(paths["old.tmp"].exists())
+        self.assertTrue(all(paths[n].exists() for n in ("modified.temp", "recent.tmp", "photo.jpg")))
+        self.assertTrue(outside.exists())
+
+    def test_cleanup_rejects_symbolic_link(self):
+        a = self.app
+        root = self.root / "Temp"
+        root.mkdir()
+        outside = self.root / "outside.tmp"
+        outside.write_bytes(b"outside")
+        now = time.time()
+        os.utime(outside, (now - 10*86400, now - 10*86400))
+        try:
+            (root / "link.tmp").symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("Liens symboliques non autorisés sur ce runner")
+        self.assertEqual(a.targeted_temp_scan(root, now), [])
+        self.assertTrue(outside.exists())
+
+    def test_gaming_restores_previous_profile(self):
+        a = self.app
+        previous = "381b4222-f694-41f0-9685-ff5bb260df2e"
+        state = {"current": previous}
+        def fake_powercfg(*args):
+            if args == ("/getactivescheme",):
+                return state["current"]
+            if args == ("/list",):
+                return previous + " " + a.HIGH_PERF
+            if len(args) == 2 and args[0] == "/setactive":
+                state["current"] = args[1]
+                return ""
+            raise AssertionError(args)
+        with patch.object(a, "powercfg", fake_powercfg):
+            a.apply_game(previous)
+            self.assertEqual(state["current"], a.HIGH_PERF)
+            self.assertEqual(a.saved_game(), previous)
+            a.restore_game(previous, a.HIGH_PERF)
+            self.assertEqual(state["current"], previous)
+            self.assertIsNone(a.saved_game())
+
+if __name__ == "__main__":
+    unittest.main()
