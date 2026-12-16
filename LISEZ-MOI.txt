@@ -1,4 +1,4 @@
-PC OPTIMIZER AI — VERSION 2.0.0 (prototype local consolidé)
+PC OPTIMIZER AI — VERSION 2.1.1 (prototype local)
 =============================================
 Windows 11, français, mode SAFE, manuel uniquement.
 
@@ -17,7 +17,6 @@ OUTILS
 - Vider la quarantaine : suppression définitive, double confirmation. L'espace n'est libéré qu'à ce stade. Ne pas utiliser avant d'avoir vérifié que tout fonctionne.
 - Démarrage : inventaire et ouverture des paramètres Windows.
 - RAM/CPU : inventaire des processus et ouverture du gestionnaire des tâches. Pas de purge RAM ni d'arrêt forcé.
-- Gaming : ouvre les paramètres du Mode Jeu, à activer manuellement.
 - Températures : NVIDIA via nvidia-smi, si disponible. Les zones ACPI ne représentent pas nécessairement le CPU. Pas de monitoring continu.
 - Gros fichiers : recherche dans un dossier choisi, seuil 100 Mo. Aucune suppression.
 - Désinstallation : liste indicative et ouverture de la page Applications installées. Choix et confirmation dans Windows.
@@ -55,7 +54,6 @@ Les outils V1.1 sont conservés. Version préconfigurée pour Jiinsoyun/Opti-PC 
 NOUVEAUTÉS
 - Interface : thème sombre, nouveaux outils.
 - Monitoring : une fenêtre graphique CPU/RAM/GPU, température NVIDIA si disponible. Mesures environ toutes les 3 secondes (plus le temps de lecture). Fermez la fenêtre pour arrêter. Pas de capteur CPU fiable ajouté. Pas de surveillance quand l'application est fermée.
-- Gaming : diagnostic des profils d'alimentation et ouverture des paramètres Windows. Pas d'overclocking, de désactivation des protections ou de gain de FPS garanti.
 - Assistant IA : réponses en français et proposition d'un outil parmi une liste fermée. Même après acceptation de la proposition, toute action modifiant le PC exige la confirmation habituelle. Pas d'exécution de code produit par l'IA.
 - Préférences : texte saisi volontairement, local, modifiable. Pas de collecte automatique des habitudes. Ne pas y mettre de données sensibles.
 - Dictée : un enregistrement ponctuel via le moteur de reconnaissance français de Windows, uniquement après confirmation. Le résultat est inséré dans la zone de commande pour relecture, sans exécution. La disponibilité dépend des composants vocaux installés. Pas de voix de synthèse.
@@ -73,9 +71,9 @@ PUBLICATION
 Ouvrir https://github.com/Jiinsoyun/Opti-PC/releases/new ; saisir le tag v2.0.0, titre Opti-PC 2.0.0 beta, laisser décochée la case pre-release si vous souhaitez que V1.1 détecte cette version, joindre PC-Optimizer-AI-update.zip et publier. Cette version est expérimentalement consolidée, même si le canal GitHub est stable pour la compatibilité avec l'ancien programme. Pour des tests avant publication, installer le ZIP complet manuellement. Aucun jeton ni secret ne doit être transmis. La mise à jour est limitée à optimizer.py. Aucun test sur un Windows réel n'a encore été réalisé.
 
 
-VERSION 2.1.0 — NETTOYAGE ET GAMING
-===================================
-Trois boutons en haut : Nettoyer les fichiers inutiles, Optimiser pour jouer, Quitter le profil Gaming.
+VERSION 2.1.1 — NETTOYAGE ET DIAGNOSTIC EN LECTURE SEULE
+=========================================================
+Deux boutons en haut : Nettoyer les fichiers inutiles et Diagnostic avant de jouer.
 Le nettoyage direct examine exclusivement LocalAppData/Temp, les fichiers ordinaires .tmp/.temp/.dmp/.etl de plus de sept jours, 150 maximum par passage, triés par taille. La liste est complète pour le lot. Fermer les applications avant de confirmer. Les fichiers .dmp/.etl sont des traces de diagnostic potentiellement utiles ; renoncer si nécessaire. Double confirmation, suppression définitive, pas de corbeille. Les fichiers modifiés, non conformes ou verrouillés sont ignorés. La taille logique affichée ne garantit pas la quantité physique libérée. L'ancien nettoyage en quarantaine reste disponible.
-Gaming : détecte le profil Hautes performances Windows existant, propose de l'activer après confirmation, sauvegarde le profil précédent, vérifie le changement. Quitter le profil Gaming restaure le précédent après confirmation. Si le profil n'existe pas, aucun n'est créé. Le profil peut augmenter consommation et chaleur sans améliorer les FPS. Les processus les plus gourmands en RAM sont listés, mais pas fermés automatiquement. Activez le Mode Jeu dans les paramètres si nécessaire. Aucun overclocking ni suppression de shaders, aucune modification des services.
-Publication : tag v2.1.0, joindre exactement PC-Optimizer-AI-update.zip à une Release stable après test local. Le ZIP complet n'est pas le fichier de mise à jour. La version 2.0.0 peut télécharger cette archive après publication et confirmation. Tests Linux : filtrage des fichiers temporaires, liens, changements après analyse, activation/restauration simulée et validation de ZIP. Pas de test réel Windows.
+Le profil Gaming et toutes ses commandes d'alimentation ont été retirés. Aucun changement de profil électrique, de fréquence, de tension, de ventilation, de CPU/GPU/RAM ou de paramètres du Mode Jeu par cet outil. Le diagnostic avant de jouer liste uniquement les processus. Aucun arrêt automatique. Si une ancienne version a activé un autre profil électrique, la V2.1.1 ne le change pas : restaurez vous-même votre réglage habituel dans Windows si vous le souhaitez. Les autres actions de maintenance (nettoyage, réparation, rangement, mises à jour) restent volontaires et demandent confirmation.
+Publication : GitHub Actions fabrique et vérifie les ZIP. La version est v2.1.1. L'archive de mise à jour contient uniquement optimizer.py. Pas de test réel du matériel de l'utilisateur.

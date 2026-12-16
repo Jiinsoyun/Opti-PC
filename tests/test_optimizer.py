@@ -114,26 +114,27 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual(a.targeted_temp_scan(root, now), [])
         self.assertTrue(outside.exists())
 
-    def test_gaming_restores_previous_profile(self):
+    def test_no_power_profile_controls(self):
+        code = SOURCE.read_text(encoding="utf-8")
+        for forbidden in ("powercfg", "/setactive", "HIGH_PERF", "GAME_STATE",
+                          "game_boost", "game_restore", "game_profile",
+                          "ms-settings:gaming", "ms-settings:powersleep"):
+            self.assertNotIn(forbidden.lower(), code.lower())
+
+    def test_preplay_diagnostic_is_read_only(self):
+        from types import SimpleNamespace
         a = self.app
-        previous = "381b4222-f694-41f0-9685-ff5bb260df2e"
-        state = {"current": previous}
-        def fake_powercfg(*args):
-            if args == ("/getactivescheme",):
-                return state["current"]
-            if args == ("/list",):
-                return previous + " " + a.HIGH_PERF
-            if len(args) == 2 and args[0] == "/setactive":
-                state["current"] = args[1]
-                return ""
-            raise AssertionError(args)
-        with patch.object(a, "powercfg", fake_powercfg):
-            a.apply_game(previous)
-            self.assertEqual(state["current"], a.HIGH_PERF)
-            self.assertEqual(a.saved_game(), previous)
-            a.restore_game(previous, a.HIGH_PERF)
-            self.assertEqual(state["current"], previous)
-            self.assertIsNone(a.saved_game())
+        captured = []
+        app = SimpleNamespace(start=lambda title, fn: captured.append(fn))
+        a.App.preplay_diagnostic(app)
+        self.assertEqual(len(captured), 1)
+        with patch.object(a, "powershell", return_value="processus de test") as query:
+            msg, kind, plan = captured[0]()
+        self.assertIsNone(kind)
+        self.assertEqual(plan, [])
+        self.assertIn("lecture seule", msg)
+        query.assert_called_once()
+        self.assertTrue(query.call_args.args[0].startswith("Get-Process |"))
 
 if __name__ == "__main__":
     unittest.main()

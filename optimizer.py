@@ -35,7 +35,7 @@ def walk(root):
 
 def human(n): return f'{n/1024**3:.2f} Go' if n>=1024**3 else f'{n/1024**2:.1f} Mo'
 
-VERSION = '2.1.0'
+VERSION = '2.1.1'
 SOURCE = Path(__file__).resolve()
 CONFIG = APP / 'update-config.json'
 BACKUPS = APP / 'Versions' / hashlib.sha256(str(SOURCE).lower().encode()).hexdigest()[:16]
@@ -188,14 +188,10 @@ def gpu_load():
         v,t=line.split(','); return float(v),float(t)
     except Exception:return None,None
 
-# V2.1: nettoyage ciblé et profil gaming réversible.
+# Nettoyage ciblé, sans réglage de performances.
 TEMP_SUFFIXES = {'.tmp', '.temp', '.dmp', '.etl'}
 TEMP_AGE = 7 * 86400
 TEMP_BATCH = 150
-GAME_STATE = APP / 'gaming-power.json'
-HIGH_PERF = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
-GUID = re.compile(r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}', re.I)
-
 def temp_root():
     return Path(os.environ['LOCALAPPDATA']) / 'Temp'
 
@@ -244,40 +240,6 @@ def remove_targeted_temp(items, root, now=None):
         except OSError as e:skipped.append(str(p)+' : '+str(e))
     return count,freed,skipped
 
-def powercfg(*args):
-    exe=Path(os.environ['SystemRoot'])/'System32'/'powercfg.exe'
-    p=subprocess.run([str(exe),*args],capture_output=True,encoding='oem',errors='replace',creationflags=FLAGS,timeout=20)
-    if p.returncode:raise RuntimeError('powercfg : '+(p.stderr or p.stdout).strip())
-    return p.stdout.strip()
-
-def active_power():
-    out=powercfg('/getactivescheme'); match=GUID.search(out)
-    if not match:raise RuntimeError('Profil actuel non identifié.')
-    return match.group().lower(),out
-
-def power_ids():return {m.lower() for m in GUID.findall(powercfg('/list'))}
-
-def saved_game():
-    if not GAME_STATE.exists():return None
-    value=json.loads(GAME_STATE.read_text(encoding='utf-8'))
-    if not isinstance(value,dict) or not isinstance(value.get('previous'),str) or not GUID.fullmatch(value['previous']) or value.get('target')!=HIGH_PERF or value['previous'].lower()==HIGH_PERF:
-        raise ValueError('Sauvegarde du profil Gaming invalide. Vérifiez les paramètres d’alimentation Windows.')
-    return value['previous'].lower()
-
-def apply_game(previous):
-    current,_=active_power()
-    if current!=previous or HIGH_PERF not in power_ids() or saved_game() is not None:raise ValueError('Profils modifiés depuis l’analyse. Relancez le diagnostic.')
-    atomic_write(GAME_STATE,json.dumps({'previous':previous,'target':HIGH_PERF}).encode('utf-8'))
-    # Conserve la sauvegarde même en cas d'échec partiel.
-    powercfg('/setactive',HIGH_PERF)
-    if active_power()[0]!=HIGH_PERF:raise RuntimeError('Activation non confirmée. Sauvegarde conservée.')
-
-def restore_game(previous, expected):
-    if saved_game()!=previous or active_power()[0]!=expected or previous not in power_ids():raise ValueError('Profils modifiés depuis l’analyse. Relancez le diagnostic.')
-    if expected!=previous:powercfg('/setactive',previous)
-    if active_power()[0]!=previous:raise RuntimeError('Restauration non confirmée. Sauvegarde conservée.')
-    GAME_STATE.unlink()
-
 class App:
     def __init__(self, root):
         self.root=root; self.q=queue.Queue(); self.busy=False; self.plan=[]; self.kind=None
@@ -296,9 +258,9 @@ class App:
             b=ttk.Button(updates,text=label,command=fn); b.pack(side='left',padx=(0,5)); self.buttons.append(b)
         quick=ttk.Frame(top); quick.pack(anchor='w',pady=(8,0))
         style.configure('Quick.TButton',font=('Segoe UI',11,'bold'),padding=8,background='#265575',foreground='#ffffff')
-        for label,fn in [('Nettoyer les fichiers inutiles',self.clean_direct),('Optimiser pour jouer',self.game_boost),('Quitter le profil Gaming',self.game_restore)]:
+        for label,fn in [('Nettoyer les fichiers inutiles',self.clean_direct),('Diagnostic avant de jouer',self.preplay_diagnostic)]:
             b=ttk.Button(quick,text=label,command=fn,style='Quick.TButton'); b.pack(side='left',padx=(0,6)); self.buttons.append(b)
-        for label, fn in [('Tableau de bord',self.dashboard),('Nettoyage temporaire',self.clean),('Démarrage Windows',self.startup),('RAM / processeur',self.performance),('Mode Gaming',self.gaming),('Températures',self.temps),('Gros fichiers',self.large),('Désinstaller un logiciel',self.uninstall),('Réparation Windows',self.repair),('Ranger le bureau',self.desktop),('Mises à jour',self.updates),('Vider la quarantaine',self.purge),('Monitoring en direct',self.live),('Profil Gaming',self.game_profile),('Assistant IA local',self.ai),('IA : proposer un outil',self.ai_route),('Dicter une demande',self.voice),('Préférences IA',self.preferences),('Analyser une capture',self.screen),('Ouvrir une application',self.open_app)]:
+        for label, fn in [('Tableau de bord',self.dashboard),('Nettoyage temporaire',self.clean),('Démarrage Windows',self.startup),('RAM / processeur',self.performance),('Températures',self.temps),('Gros fichiers',self.large),('Désinstaller un logiciel',self.uninstall),('Réparation Windows',self.repair),('Ranger le bureau',self.desktop),('Mises à jour',self.updates),('Vider la quarantaine',self.purge),('Monitoring en direct',self.live),('Assistant IA local',self.ai),('IA : proposer un outil',self.ai_route),('Dicter une demande',self.voice),('Préférences IA',self.preferences),('Analyser une capture',self.screen),('Ouvrir une application',self.open_app)]:
             b=ttk.Button(nav,text=label,command=fn,width=25); b.pack(fill='x',pady=1); self.buttons.append(b)
         self.output=tk.Text(panel,bg='#1b283a',fg='#e6eefb',insertbackground='white',font=('Consolas',11),wrap='word',padx=12,pady=12); self.output.pack(fill='both',expand=True); self.output.config(state='disabled')
         row=ttk.Frame(panel); row.pack(fill='x',pady=8)
@@ -335,7 +297,7 @@ class App:
                 self.apply.config(state='normal' if plan else 'disabled')
                 if kind=='ai_route':
                     self.kind=None; self.plan=[]; self.apply.config(state='disabled')
-                    actions={'diagnostic':self.dashboard,'nettoyage':self.clean,'demarrage':self.startup,'performance':self.performance,'gaming':self.game_boost,'temperatures':self.temps,'bureau':self.desktop,'updates':self.updates}
+                    actions={'diagnostic':self.dashboard,'nettoyage':self.clean,'demarrage':self.startup,'performance':self.performance,'gaming':self.preplay_diagnostic,'temperatures':self.temps,'bureau':self.desktop,'updates':self.updates}
                     if plan and plan[0] in actions and messagebox.askyesno('Outil proposé','Afficher le plan '+plan[0]+' ? Aucune modification ne sera effectuée.',default='no'):actions[plan[0]]()
                 if kind=='voice_text':
                     self.entry.delete(0,'end'); self.entry.insert(0,msg); self.kind=None; self.plan=[]; self.apply.config(state='disabled')
@@ -346,7 +308,7 @@ class App:
     def command(self):
         import unicodedata
         s=''.join(c for c in unicodedata.normalize('NFD',self.entry.get().lower()) if unicodedata.category(c)!='Mn')
-        for words,fn in [(['mise a jour logiciel','maj logiciel','update logiciel'],self.app_updates),(['bureau'],self.desktop),(['temperature','chauffe'],self.temps),(['quitter le profil gaming','restaurer profil gaming'],self.game_restore),(['gaming','jouer','jeu'],self.game_boost),(['demarrage'],self.startup),(['desinstalle','logiciel'],self.uninstall),(['mise a jour','update'],self.updates),(['repar'],self.repair),(['gros fichier'],self.large),(['nettoi','temporaire','inutile'],self.clean_direct),(['ram','processeur'],self.performance),(['optimis','diagnostic','analyse'],self.dashboard)]:
+        for words,fn in [(['mise a jour logiciel','maj logiciel','update logiciel'],self.app_updates),(['bureau'],self.desktop),(['temperature','chauffe'],self.temps),(['gaming','jouer','jeu'],self.preplay_diagnostic),(['demarrage'],self.startup),(['desinstalle','logiciel'],self.uninstall),(['mise a jour','update'],self.updates),(['repar'],self.repair),(['gros fichier'],self.large),(['nettoi','temporaire','inutile'],self.clean_direct),(['ram','processeur'],self.performance),(['optimis','diagnostic','analyse'],self.dashboard)]:
             if any(w in s for w in words):fn();return
         messagebox.showinfo('Commande','Demande non reconnue. Utilisez Assistant IA local pour une réponse libre. Aucun ordre système libre n’est exécuté.')
     def dashboard(self):
@@ -363,25 +325,15 @@ class App:
             if not items:msg+='Aucun fichier correspondant. Rien à supprimer.'
             return msg,'clean_direct',items
         self.start('Nettoyage ciblé — aperçu avant suppression',run)
-    def game_boost(self):
+    def preplay_diagnostic(self):
         def run():
-            current,desc=active_power(); old=saved_game(); available=power_ids()
-            try:
-                apps=powershell('Get-Process | Sort-Object WorkingSet64 -Descending | Select -First 10 Name,Id,@{N="RAM_Mo";E={[math]::Round($_.WorkingSet64/1MB)}} | Format-Table -AutoSize')
-            except Exception:apps='Liste des processus indisponible.'
-            msg=desc+'\n\nApplications/processus gourmands en RAM (à fermer vous-même si inutiles) :\n'+apps+'\n\nMode Jeu Windows : vérifiez via le bouton Mode Gaming. Aucun processus ne sera arrêté, aucun cache de shaders supprimé.\nLe profil Hautes performances peut augmenter consommation et température ; aucun gain de FPS garanti.\n'
-            if old:return msg+'Une sauvegarde Gaming existe. Utilisez Quitter le profil Gaming pour la restaurer avant une nouvelle activation.',None,[]
-            if current==HIGH_PERF:return msg+'Le profil Hautes performances est déjà actif. Aucun changement.',None,[]
-            if HIGH_PERF not in available:return msg+'Profil Hautes performances absent. Aucun profil créé ; ouvrez les paramètres d’alimentation via Profil Gaming.',None,[]
-            return msg+'Appliquer le plan active le profil Hautes performances existant et sauvegarde le profil actuel. Utilisez Quitter le profil Gaming après votre session.','game_boost',[current]
-        self.start('Optimiser pour jouer — diagnostic et plan',run)
-    def game_restore(self):
-        def run():
-            previous=saved_game(); current,desc=active_power()
-            if not previous:return desc+'\nAucun profil Gaming sauvegardé par le logiciel.',None,[]
-            if previous not in power_ids():return 'Profil précédent introuvable. Sauvegarde conservée ; vérifiez Windows.',None,[]
-            return desc+'\nProfil précédent à rétablir : '+previous+'\nConfirmez pour retrouver votre profil antérieur, même après redémarrage.','game_restore',[(previous,current)]
-        self.start('Quitter le profil Gaming',run)
+            apps=powershell('Get-Process | Sort-Object WorkingSet64 -Descending | Select -First 15 Name,Id,@{N="RAM_Mo";E={[math]::Round($_.WorkingSet64/1MB)}},CPU | Format-Table -AutoSize')
+            msg=('Applications et processus consommateurs de RAM :\n'+apps+
+                 '\n\nCPU = temps cumulé, pas une utilisation instantanée.\n'
+                 'Diagnostic en lecture seule : aucun processus arrêté, aucun profil électrique modifié, aucun réglage CPU/GPU/RAM, aucun service, pilote ou fréquence modifié.\n'
+                 'Fermez manuellement les applications que vous reconnaissez et dont vous ne vous servez pas. Pour les températures, utilisez le bouton Températures. Aucun gain de FPS garanti.')
+            return msg,None,[]
+        self.start('Diagnostic avant de jouer — lecture seule',run)
 
     def clean(self):
         def run():
@@ -407,8 +359,6 @@ class App:
         self.start('Applications au démarrage',lambda:(powershell('Get-CimInstance Win32_StartupCommand | Select Name,Location,Command | Format-List')+'\nDésactivez uniquement les applications reconnues dans les paramètres Windows.','settings',['ms-settings:startupapps']))
     def performance(self):
         self.start('Analyse RAM / CPU',lambda:(powershell('Get-Process | Sort-Object WorkingSet64 -Descending | Select -First 15 Name,Id,@{N="RAM_Mo";E={[math]::Round($_.WorkingSet64/1MB)}},CPU | Format-Table -AutoSize')+'\nCPU = temps cumulé, pas un pourcentage instantané. Aucun processus ne sera arrêté.','taskmgr',['taskmgr.exe']))
-    def gaming(self):
-        self.start('Mode Gaming',lambda:('Ouvre les paramètres du Mode Jeu de Windows. Activez le réglage si nécessaire. Aucun service ni antivirus ne sera désactivé.','settings',['ms-settings:gaming-gamemode']))
     def temps(self):
         def run():
             out=[]; n=shutil.which('nvidia-smi') or str(Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/nvidia-smi.exe')
@@ -497,12 +447,6 @@ class App:
             if kind=='clean_direct':
                 done,freed,skipped=remove_targeted_temp(plan,temp_root())
                 return f'{done} fichiers supprimés ; {human(freed)} de taille logique supprimée. {len(skipped)} ignorés.\n'+'\n'.join(skipped),None,[]
-            if kind=='game_boost':
-                apply_game(plan[0])
-                return 'Profil Hautes performances activé et vérifié. Profil précédent sauvegardé. Utilisez Quitter le profil Gaming après votre session.',None,[]
-            if kind=='game_restore':
-                restore_game(*plan[0])
-                return 'Profil précédent restauré et vérifié.',None,[]
             if kind=='app_update':
                 release=plan[0]
                 if config_repo()!=release['repo']:raise ValueError('Le dépôt a changé depuis la vérification.')
@@ -616,13 +560,6 @@ class App:
         if not exe:messagebox.showinfo('Non autorisé','Application hors liste autorisée.');return
         path=str(Path(os.environ.get('SystemRoot',r'C:\Windows'))/exe) if exe=='explorer.exe' else str(Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/exe)
         self.start('Plan ouverture',lambda:('Ouvrir '+name+' ? Aucun autre ordre ne sera exécuté.','open_app',[path]))
-    def game_profile(self):
-        if self.busy:return
-        def run():
-            active=subprocess.check_output(['powercfg.exe','/getactivescheme'],creationflags=FLAGS,encoding='utf-8',errors='replace',timeout=20)
-            listing=subprocess.check_output(['powercfg.exe','/list'],creationflags=FLAGS,encoding='utf-8',errors='replace',timeout=20)
-            return active+'\n'+listing+'\nChoisissez un profil dans les paramètres Windows. Pas de modification des services, pilotes ou fréquences.','settings',['ms-settings:powersleep']
-        self.start('Profil Gaming : alimentation et diagnostic',run)
     def live(self):
         if self.busy:return
         if getattr(self,'monitor_window',None) is not None and self.monitor_window.winfo_exists():self.monitor_window.lift();return
