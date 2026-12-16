@@ -20,3 +20,15 @@ Le ZIP complet d'installation et l'archive de mise à jour sont fournis séparé
 3. Vérifier le code, la provenance et l'empreinte avant toute installation. Le logiciel recherche les Releases stables et exige une confirmation avant remplacement, puis sauvegarde l'ancien programme.
 
 Ne jamais publier les journaux, fichiers privés, clés API, préférences ou données de quarantaine dans ce dépôt public.
+
+## Publication automatisée (GitHub Actions)
+
+Le workflow [Opti-PC - Tests et publication](https://github.com/Jiinsoyun/Opti-PC/actions/workflows/release.yml) est configuré. Il attend les fichiers `optimizer.py`, `Lancer.bat` et `LISEZ-MOI.txt` à la racine du dépôt. Ne pas importer le ZIP complet comme un seul fichier : décompresser puis déposer les fichiers à la racine, dans la branche `main`.
+
+- Pour tester sans publier : Actions > Opti-PC - Tests et publication > Run workflow, laisser Publish décoché.
+- Pour demander une publication après validation sur son PC : vérifier la constante VERSION du code, puis modifier `release-request.txt` à la racine de main avec le numéro exact (ex. `2.1.0`). Un push qui modifie ce fichier lance le workflow. Autre possibilité : Run workflow, cocher Publish et renseigner la version exacte.
+- Les tests se déroulent sur un runner Windows avec Python 3.11. Les tests de suppression utilisent exclusivement des fichiers temporaires créés pour le test ; le changement de profil électrique est simulé.
+- Si les tests réussissent, le workflow construit le ZIP d'installation, le ZIP de mise à jour contenant uniquement `optimizer.py` et les empreintes SHA-256. Pour une publication approuvée, un job séparé crée une Release brouillon, vérifie les empreintes et publie sur le canal stable. Aucun tag existant n'est écrasé.
+- Le jeton GitHub Actions intégré est limité en lecture pour les tests, en écriture du contenu pour la publication. Aucun jeton personnel à communiquer. L'approbation d'installation sur le PC reste obligatoire.
+
+Une exécution GitHub Actions complète doit encore être validée après import des sources. Les tests ne garantissent pas le bon fonctionnement sur tous les PC Windows. En cas d'échec, consulter Actions ; si une Release reste en brouillon, la vérifier avant toute republication et ne jamais remplacer silencieusement une version publiée.
