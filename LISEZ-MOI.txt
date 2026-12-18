@@ -1,4 +1,4 @@
-PC OPTIMIZER AI — VERSION 2.1.1 (prototype local)
+PC OPTIMIZER AI — VERSION 2.2.0 (prototype local)
 =============================================
 Windows 11, français, mode SAFE, manuel uniquement.
 
@@ -10,7 +10,8 @@ INSTALLATION
 Aucun module Python externe, aucune clé API, aucun service en arrière-plan.
 
 UTILISATION
-Commencer par Tableau de bord. Chaque outil affiche une analyse ou une proposition. « Appliquer le plan » demande confirmation. Les commandes écrites sont reconnues par mots-clés, pas par un modèle IA. Les commandes inconnues ne sont pas exécutées.
+Nouvelle interface v2.2.0 — Sur l’accueil, cliquez sur une carte pour lancer une analyse. Les autres outils sont regroupés sous Fichiers, Performances, Windows, Assistant IA et Logiciel. La courbe de l’accueil est décorative. Pour consulter les mesures, ouvrez Suivi en direct. Retour annule la sélection en attente. La vérification automatique des versions indique le résultat en haut à droite sans changer de page.
+ Chaque outil affiche une analyse ou une proposition. Le bouton d’action en bas à droite demande confirmation. Les commandes écrites sont reconnues par mots-clés, pas par un modèle IA. Les commandes inconnues ne sont pas exécutées.
 
 OUTILS
 - Nettoyage : déplace les fichiers ordinaires de LocalAppData/Temp âgés de plus de sept jours en quarantaine. Fermer les applications avant le nettoyage. Certains fichiers peuvent être nécessaires malgré leur âge. Les fichiers verrouillés sont ignorés en cas d'erreur.
@@ -38,7 +39,7 @@ Fermer la V1.0 avant d'extraire cette archive dans son dossier (ou dans un nouve
 
 1. Créer un dépôt GitHub PUBLIC que vous contrôlez, par exemple PC-Optimizer-AI, sur https://github.com/new. Ne jamais y déposer vos journaux, fichiers personnels ou données de quarantaine.
 2. Dans le logiciel, cliquer Configurer GitHub et saisir votre identifiant/dépôt (ou son URL GitHub). Confirmer uniquement un dépôt de confiance. Aucun mot de passe ni jeton nécessaire. Laisser vide pour désactiver la recherche automatique.
-3. Le logiciel vérifie les versions stables à l'ouverture, si un dépôt est configuré, et sur demande (MAJ logiciel). La recherche n'installe rien. Cliquer Appliquer le plan puis confirmer pour télécharger, vérifier et remplacer optimizer.py. Relancer Lancer.bat après fermeture de la fenêtre.
+3. Le logiciel vérifie les versions stables à l'ouverture, si un dépôt est configuré, et sur demande (MAJ logiciel). La recherche n'installe rien. Cliquer sur Installer la mise à jour puis confirmer pour télécharger, vérifier et remplacer optimizer.py. Relancer Lancer.bat après fermeture de la fenêtre.
 4. Restaurer une version permet de choisir une sauvegarde créée par ce mécanisme, puis de la réinstaller après confirmation. Chaque remplacement crée d'abord une sauvegarde, spécifique au chemin d'installation, sous %LOCALAPPDATA%\PCOptimizerAI\Versions. En cas de problème au démarrage, copier manuellement une sauvegarde de ce dossier sous le nom optimizer.py dans le dossier du logiciel, après l'avoir fermé. Ne pas supprimer les sauvegardes sans vérification.
 
 PUBLIER UNE VERSION (propriétaire du dépôt)
@@ -76,4 +77,4 @@ VERSION 2.1.1 — NETTOYAGE ET DIAGNOSTIC EN LECTURE SEULE
 Deux boutons en haut : Nettoyer les fichiers inutiles et Diagnostic avant de jouer.
 Le nettoyage direct examine exclusivement LocalAppData/Temp, les fichiers ordinaires .tmp/.temp/.dmp/.etl de plus de sept jours, 150 maximum par passage, triés par taille. La liste est complète pour le lot. Fermer les applications avant de confirmer. Les fichiers .dmp/.etl sont des traces de diagnostic potentiellement utiles ; renoncer si nécessaire. Double confirmation, suppression définitive, pas de corbeille. Les fichiers modifiés, non conformes ou verrouillés sont ignorés. La taille logique affichée ne garantit pas la quantité physique libérée. L'ancien nettoyage en quarantaine reste disponible.
 Le profil Gaming et toutes ses commandes d'alimentation ont été retirés. Aucun changement de profil électrique, de fréquence, de tension, de ventilation, de CPU/GPU/RAM ou de paramètres du Mode Jeu par cet outil. Le diagnostic avant de jouer liste uniquement les processus. Aucun arrêt automatique. Si une ancienne version a activé un autre profil électrique, la V2.1.1 ne le change pas : restaurez vous-même votre réglage habituel dans Windows si vous le souhaitez. Les autres actions de maintenance (nettoyage, réparation, rangement, mises à jour) restent volontaires et demandent confirmation.
-Publication : GitHub Actions fabrique et vérifie les ZIP. La version est v2.1.1. L'archive de mise à jour contient uniquement optimizer.py. Pas de test réel du matériel de l'utilisateur.
+Publication : GitHub Actions fabrique et vérifie les ZIP. La version est v2.2.0. L'archive de mise à jour contient uniquement optimizer.py. Pas de test réel du matériel de l'utilisateur.

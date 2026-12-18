@@ -35,7 +35,7 @@ def walk(root):
 
 def human(n): return f'{n/1024**3:.2f} Go' if n>=1024**3 else f'{n/1024**2:.1f} Mo'
 
-VERSION = '2.1.1'
+VERSION = '2.2.0'
 SOURCE = Path(__file__).resolve()
 CONFIG = APP / 'update-config.json'
 BACKUPS = APP / 'Versions' / hashlib.sha256(str(SOURCE).lower().encode()).hexdigest()[:16]
@@ -240,39 +240,250 @@ def remove_targeted_temp(items, root, now=None):
         except OSError as e:skipped.append(str(p)+' : '+str(e))
     return count,freed,skipped
 
+BG, SIDE, CARD, INK, SOFT, MINT = '#0c111c', '#121a29', '#192437', '#f3f7ff', '#adc0d6', '#63e5c4'
+FONT = 'Segoe UI' if sys.platform == 'win32' else 'DejaVu Sans'
+
+def label(parent, text, size=10, color=INK, bold=False, **kw):
+    return tk.Label(parent, text=text, bg=parent['bg'], fg=color, bd=0,
+                    font=(FONT, -size, 'bold' if bold else 'normal'), **kw)
+
+def button(parent, text, fn, bg=CARD, fg=INK, **kw):
+    return tk.Button(parent, text=text, command=fn, bg=bg, fg=fg,
+                     activebackground='#91f4db' if bg==MINT else '#304560',
+                     activeforeground=fg, disabledforeground='#778aa4',
+                     font=(FONT,-14,'bold'), relief='flat', overrelief='flat',
+                     highlightthickness=0, bd=0, cursor='hand2', padx=14, pady=10, **kw)
+
+def draw_pulse(event):
+    c = event.widget
+    c.delete('all')
+    w, h = event.width, event.height
+    for x in range(0,w,24):
+        c.create_line(x,0,x,h,fill='#1d414d')
+    for y in range(0,h,24):
+        c.create_line(0,y,w,y,fill='#1d414d')
+    points = [(0,.58),(.2,.58),(.27,.44),(.34,.58),(.42,.58),(.49,.19),
+              (.57,.81),(.65,.48),(.71,.58),(.88,.58)]
+    coords = [n for x,y in points for n in (x*w,y*h)]
+    for width,color in [(10,'#1b4c54'),(5,'#226662'),(2,MINT)]:
+        c.create_line(*coords,width=width,fill=color,joinstyle='round')
+    x,y=coords[-2:]
+    c.create_oval(x-5,y-5,x+5,y+5,fill=MINT,outline='')
+
+def tool_icon(parent, action):
+    color={'clean_direct':MINT,'preplay_diagnostic':'#adabff','temps':'#ffb484',
+           'live':'#76c9ff'}.get(action,MINT)
+    icon=tk.Canvas(parent,width=34,height=34,bg=parent['bg'],highlightthickness=0)
+    icon.create_oval(0,0,33,33,fill='#253650',outline='')
+    def line(*points):
+        icon.create_line(*points,fill=color,width=2,capstyle='round',joinstyle='round')
+    if action=='clean_direct':
+        line(7,20,13,17,16,10,19,17,25,20,19,22,16,28,13,22,7,20)
+        line(22,6,22,12)
+        line(19,9,25,9)
+    elif action=='preplay_diagnostic':
+        line(7,20,9,12,12,10,21,10,24,12,27,22,24,24,20,20,14,20,10,24,7,22,7,20)
+        line(11,15,15,15)
+        line(13,13,13,17)
+        line(20,16,20,16.5)
+        line(23,14,23,14.5)
+    elif action=='temps':
+        icon.create_oval(12,18,22,28,outline=color,width=2)
+        line(14,18,14,9,16,7,18,7,20,9,20,18)
+        line(17,14,17,23)
+        line(23,10,25,10)
+        line(23,14,25,14)
+    elif action=='live':
+        line(6,18,11,18,15,9,19,25,23,15,25,18,28,18)
+    else:
+        line(10,17,24,17)
+        line(18,11,24,17,18,23)
+    return icon
+
 class App:
     def __init__(self, root):
-        self.root=root; self.q=queue.Queue(); self.busy=False; self.plan=[]; self.kind=None
-        root.title('PC Optimizer AI v'+VERSION+' | Mode sécurisé'); root.geometry('1180x850'); root.minsize(900,700)
-        root.configure(bg='#101827'); style=ttk.Style(); style.theme_use('clam')
-        style.configure('TButton',padding=5,font=('Segoe UI',10)); style.configure('TLabel',font=('Segoe UI',10)); style.configure('TFrame',background='#101827'); style.configure('TLabel',background='#101827',foreground='#d9e8fc'); style.configure('TButton',background='#24364a',foreground='#e6eefb'); style.map('TButton',background=[('active','#395a79'),('disabled','#273040')],foreground=[('disabled','#8291a3')])
-        top=tk.Frame(root,bg='#101827'); top.pack(fill='x',padx=20,pady=15)
-        tk.Label(top,text='PC OPTIMIZER AI  v'+VERSION,font=('Segoe UI',24,'bold'),fg='#77cfff',bg='#101827').pack(anchor='w')
-        tk.Label(top,text='Windows 11  •  Manuel  •  Confirmation obligatoire',fg='#b8c8dd',bg='#101827',font=('Segoe UI',11)).pack(anchor='w')
-        body=tk.Frame(root,bg='#101827'); body.pack(fill='both',expand=True,padx=20,pady=(0,15))
-        nav=tk.Frame(body,bg='#101827'); nav.pack(side='left',fill='y',padx=(0,12))
-        panel=tk.Frame(body,bg='#101827'); panel.pack(side='right',fill='both',expand=True)
+        self.root=root
+        self.q=queue.Queue()
+        self.busy=False
+        self.plan=[]
+        self.kind=None
+        root.title('PC Optimizer AI   •   v'+VERSION)
+        root.geometry(f'{min(1180,root.winfo_screenwidth()-40)}x{min(800,root.winfo_screenheight()-90)}')
+        root.minsize(890,610)
+        root.configure(bg=BG)
+        self.groups = {
+            'Accueil': [
+                ('Nettoyer les fichiers inutiles','Examiner les fichiers avant suppression',self.clean_direct),
+                ('Diagnostic avant de jouer','Voir les processus en lecture seule',self.preplay_diagnostic),
+                ('Températures','Consulter les capteurs disponibles',self.temps),
+                ('Suivi en direct','Afficher les courbes CPU, RAM et GPU',self.live)],
+            'Fichiers': [
+                ('Nettoyage ciblé','Examiner les fichiers avant suppression',self.clean_direct),
+                ('Nettoyage temporaire','Préparer une mise en quarantaine',self.clean),
+                ('Gros fichiers','Rechercher dans un dossier au choix',self.large),
+                ('Ranger le bureau','Prévisualiser le classement par type',self.desktop),
+                ('Vider la quarantaine','Examiner les éléments à supprimer',self.purge)],
+            'Performances': [
+                ('Diagnostic du PC','Voir le matériel et les disques',self.dashboard),
+                ('RAM et processeur','Identifier les processus gourmands',self.performance),
+                ('Températures','Consulter les capteurs disponibles',self.temps),
+                ('Suivi en direct','Afficher les courbes CPU, RAM et GPU',self.live),
+                ('Diagnostic avant de jouer','Voir les processus en lecture seule',self.preplay_diagnostic)],
+            'Windows': [
+                ('Démarrage','Lister les programmes au démarrage',self.startup),
+                ('Désinstaller un logiciel','Consulter les applications installées',self.uninstall),
+                ('Réparation Windows','Examiner le plan DISM et SFC',self.repair),
+                ('Windows Update','Voir les mises à jour récentes',self.updates),
+                ('Ouvrir une application','Choisir un utilitaire Windows',self.open_app)],
+            'Assistant IA': [
+                ('Assistant local','Poser une question à Ollama',self.ai),
+                ('Proposer un outil','Obtenir une suggestion de l’IA',self.ai_route),
+                ('Dicter une demande','Transcrire une commande à la voix',self.voice),
+                ('Analyser une capture','Choisir une image pour le modèle local',self.screen),
+                ('Préférences IA','Configurer le modèle et les consignes',self.preferences)],
+            'Logiciel': [
+                ('MAJ logiciel','Vérifier les versions sur GitHub',self.app_updates),
+                ('Configurer GitHub','Choisir le dépôt des mises à jour',self.configure_updates),
+                ('Restaurer une version','Sélectionner une sauvegarde locale',self.rollback)]
+        }
+        rail=tk.Frame(root,bg=SIDE,width=205)
+        rail.pack(side='left',fill='y')
+        rail.pack_propagate(False)
+        label(rail,'PC Optimizer',23,INK,True).pack(anchor='w',padx=20,pady=(26,0))
+        label(rail,'AI    /    v'+VERSION,13,MINT,True).pack(anchor='w',padx=21,pady=(2,30))
         self.buttons=[]
-        updates=ttk.Frame(top); updates.pack(anchor='w',pady=(6,0))
-        for label, fn in [('MAJ logiciel', self.app_updates),('Configurer GitHub',self.configure_updates),('Restaurer une version',self.rollback)]:
-            b=ttk.Button(updates,text=label,command=fn); b.pack(side='left',padx=(0,5)); self.buttons.append(b)
-        quick=ttk.Frame(top); quick.pack(anchor='w',pady=(8,0))
-        style.configure('Quick.TButton',font=('Segoe UI',11,'bold'),padding=8,background='#265575',foreground='#ffffff')
-        for label,fn in [('Nettoyer les fichiers inutiles',self.clean_direct),('Diagnostic avant de jouer',self.preplay_diagnostic)]:
-            b=ttk.Button(quick,text=label,command=fn,style='Quick.TButton'); b.pack(side='left',padx=(0,6)); self.buttons.append(b)
-        for label, fn in [('Tableau de bord',self.dashboard),('Nettoyage temporaire',self.clean),('Démarrage Windows',self.startup),('RAM / processeur',self.performance),('Températures',self.temps),('Gros fichiers',self.large),('Désinstaller un logiciel',self.uninstall),('Réparation Windows',self.repair),('Ranger le bureau',self.desktop),('Mises à jour',self.updates),('Vider la quarantaine',self.purge),('Monitoring en direct',self.live),('Assistant IA local',self.ai),('IA : proposer un outil',self.ai_route),('Dicter une demande',self.voice),('Préférences IA',self.preferences),('Analyser une capture',self.screen),('Ouvrir une application',self.open_app)]:
-            b=ttk.Button(nav,text=label,command=fn,width=25); b.pack(fill='x',pady=1); self.buttons.append(b)
-        self.output=tk.Text(panel,bg='#1b283a',fg='#e6eefb',insertbackground='white',font=('Consolas',11),wrap='word',padx=12,pady=12); self.output.pack(fill='both',expand=True); self.output.config(state='disabled')
-        row=ttk.Frame(panel); row.pack(fill='x',pady=8)
-        self.apply=ttk.Button(row,text='Appliquer le plan',command=self.execute,state='disabled'); self.apply.pack(side='left')
-        ttk.Button(row,text='Ouvrir le journal',command=lambda:os.startfile(str(APP))).pack(side='right')
-        self.status=tk.StringVar(value='Prêt'); ttk.Label(panel,textvariable=self.status).pack(anchor='w')
-        cmd=ttk.Frame(root); cmd.pack(fill='x',padx=20,pady=(0,15)); self.entry=ttk.Entry(cmd); self.entry.pack(side='left',fill='x',expand=True); self.entry.bind('<Return>',lambda e:self.command()); ttk.Button(cmd,text='Lancer la demande',command=self.command).pack(side='left',padx=5)
-        self.write('Bienvenue. Dépôt par défaut : Jiinsoyun/Opti-PC. Choisissez un outil ou écrivez « optimise mon PC », « range mon bureau », « températures »…\nLes analyses ne modifient rien. Les actions nécessitent votre accord.'); root.after(100,self.poll)
+        self.nav={}
+        for i,name in enumerate(self.groups):
+            b=button(rail,name,lambda n=name:self.show_group(n),SIDE,SOFT,anchor='w')
+            b.pack(fill='x',padx=10,pady=3)
+            self.nav[name]=b
+            self.buttons.append(b)
+        button(rail,'Dossier du journal',lambda:os.startfile(str(APP)),SIDE,SOFT).pack(side='bottom',pady=14)
+        main=tk.Frame(root,bg=BG)
+        main.pack(fill='both',expand=True,padx=26,pady=20)
+        head=tk.Frame(main,bg=BG)
+        head.pack(fill='x',pady=(0,16))
+        self.heading=label(head,'',26,INK,True)
+        self.heading.pack(side='left')
+        label(head,'●   Mode sécurisé',13,MINT,True).pack(side='right')
+        self.update_button=button(head,'MAJ logiciel',self.app_updates,BG,SOFT)
+        self.update_button.pack(side='right',padx=12)
+        self.buttons.append(self.update_button)
+        footer=tk.Frame(main,bg=SIDE,padx=12,pady=9)
+        footer.pack(side='bottom',fill='x',pady=(16,0))
+        send=button(footer,'Lancer  →',self.command,MINT,BG)
+        send.pack(side='right')
+        self.buttons.append(send)
+        label(footer,'Demande',14,MINT,True).pack(side='left',padx=(4,14))
+        self.entry=tk.Entry(footer,highlightthickness=0,bg=SIDE,fg=INK,insertbackground=MINT,relief='flat',font=(FONT,-15))
+        self.entry.pack(fill='x',expand=True,pady=8,padx=(0,12))
+        self.entry.bind('<Return>',lambda e:self.command())
+        self.hint=label(self.entry,'Ex. « températures » ou « range mon bureau »',13,SOFT)
+        self.hint.bind('<Button-1>',lambda e:self.entry.focus_set())
+        self.entry.bind('<FocusIn>',lambda e:self.hint.place_forget())
+        self.entry.bind('<FocusOut>',lambda e:self.refresh_hint())
+        self.refresh_hint()
+        self.pages=tk.Frame(main,bg=BG)
+        self.results=tk.Frame(main,bg=BG)
+        row=tk.Frame(self.results,bg=BG)
+        row.pack(side='bottom',fill='x',pady=(12,0))
+        back=button(row,'←  Retour',lambda:self.show_group(self.group))
+        back.pack(side='left')
+        self.buttons.append(back)
+        self.apply=button(row,'Appliquer le plan',self.execute,MINT,BG,state='disabled')
+        self.status=tk.StringVar()
+        self.row_status=label(row,'',13,SOFT,textvariable=self.status)
+        self.row_status.pack(side='left',padx=14)
+        self.title=label(self.results,'',19,INK,True)
+        self.title.pack(anchor='w',pady=(0,14))
+        pane=tk.Frame(self.results,bg=CARD)
+        pane.pack(fill='both',expand=True)
+        scroll=ttk.Scrollbar(pane)
+        scroll.pack(side='right',fill='y')
+        self.output=tk.Text(pane,bg=CARD,fg=INK,insertbackground=INK,font=('Consolas',-15),
+                            wrap='word',padx=20,pady=16,bd=0,highlightthickness=0,
+                            spacing1=3,state='disabled',yscrollcommand=scroll.set)
+        self.output.pack(fill='both',expand=True)
+        scroll.config(command=self.output.yview)
+        for tag,size,color,bold in [('summary',21,MINT,True),('note',14,SOFT,False),
+                                    ('warn',14,'#ffd397',True),('file',15,INK,True),
+                                    ('path',13,SOFT,False)]:
+            self.output.tag_configure(tag,font=(FONT,-size,'bold' if bold else 'normal'),
+                                      foreground=color,spacing3=8)
+        self.show_group('Accueil')
+        root.after(100,self.poll)
         root.protocol('WM_DELETE_WINDOW',self.close)
-        try:
-            if config_repo(): root.after(1000,self.auto_updates)
-        except Exception as e: self.write('Configuration des mises à jour invalide : '+str(e))
+        root.after(1000,self.auto_updates)
+
+    def refresh_hint(self):
+        if not self.entry.get() and self.root.focus_get()!=self.entry:
+            self.hint.place(x=0,rely=.5,anchor='w')
+        else:
+            self.hint.place_forget()
+
+    def show_group(self,name):
+        if self.busy:return
+        self.group=name
+        self.plan=[]
+        self.kind=None
+        self.apply.config(state='disabled')
+        self.results.pack_forget()
+        for child in self.pages.winfo_children():child.destroy()
+        self.pages.pack(fill='both',expand=True)
+        for key,b in self.nav.items():
+            b.config(bg='#1a3b42' if key==name else SIDE,fg=MINT if key==name else SOFT)
+        self.heading.config(text='Tableau de bord' if name=='Accueil' else name)
+        if name=='Accueil':
+            hero=tk.Frame(self.pages,bg='#153541')
+            hero.pack(fill='x',pady=(0,18))
+            pulse=tk.Canvas(hero,bg=hero['bg'],width=160,height=125,highlightthickness=0)
+            pulse.pack(side='right',fill='y')
+            pulse.bind('<Configure>',draw_pulse)
+            label(hero,'Diagnostic du PC',22,INK,True).pack(anchor='w',padx=20,pady=(14,2))
+            label(hero,'Processeur, mémoire et disques en lecture seule.',14,SOFT).pack(anchor='w',padx=20)
+            button(hero,'Lancer le diagnostic  →',self.dashboard,MINT,BG).pack(anchor='w',padx=20,pady=14)
+        label(self.pages,'ACCÈS RAPIDE' if name=='Accueil' else 'OUTILS DISPONIBLES',12,SOFT,True).pack(anchor='w',pady=(0,6))
+        grid=tk.Frame(self.pages,bg=BG)
+        grid.pack(fill='both',expand=True)
+        grid.columnconfigure((0,1),weight=1,uniform='tile')
+        for i,(title,desc,fn) in enumerate(self.groups[name]):
+            r,col=divmod(i,2)
+            grid.rowconfigure(r,weight=1,uniform='tile')
+            tile=tk.Frame(grid,bg=CARD,cursor='hand2',takefocus=True,
+                          highlightthickness=2,highlightbackground=CARD,highlightcolor=MINT)
+            tile.grid(row=r,column=col,sticky='nsew',padx=(0,7) if not col else (7,0),pady=6)
+            inner=tk.Frame(tile,bg=CARD)
+            inner.place(relx=0,rely=.5,anchor='w',relwidth=1)
+            if name=='Accueil':
+                tool_icon(inner,fn.__name__).pack(anchor='w',padx=15,pady=(0,8))
+            label(inner,title,16,INK,True).pack(anchor='w',padx=15)
+            note=label(inner,desc,13,SOFT,justify='left')
+            note.pack(anchor='w',padx=15,pady=(5,0))
+            tile.bind('<Configure>',lambda e,n=note:n.config(wraplength=max(100,e.width-36)))
+            tile.bind('<Enter>',lambda e,t=tile:t.config(highlightbackground=MINT))
+            tile.bind('<Leave>',lambda e,t=tile:t.config(highlightbackground=CARD))
+            for w in (tile,inner,*inner.winfo_children()):
+                w.bind('<Button-1>',lambda e,action=fn:action())
+            for key in ('<Return>','<space>'):
+                tile.bind(key,lambda e,action=fn:action())
+
+    def render_cleanup(self,items):
+        out=self.output
+        out.config(state='normal')
+        if items:
+            count=len(items)
+            out.insert('end',f'{human(sum(x[1] for x in items))} récupérables   ·   {count} fichier{"s" if count>1 else ""}\n','summary')
+            out.insert('end','Suppression définitive après deux confirmations, sans passer par la corbeille.\n','warn')
+            out.insert('end','Fermez vos applications. Conservez les fichiers .dmp et .etl si vous en avez besoin pour un diagnostic. Les fichiers modifiés ou verrouillés seront ignorés.\n','note')
+        else:
+            out.insert('end','Aucun fichier à supprimer\n','summary')
+        out.insert('end','LocalAppData/Temp   ·   .tmp, .temp, .dmp et .etl de plus de 7 jours   ·   150 fichiers maximum par passage\n\n','note')
+        for path,size,*_ in items:
+            out.insert('end',f'{human(size)}    {Path(path).name}\n','file')
+            out.insert('end',path+'\n','path')
+        out.config(state='disabled')
+        out.yview_moveto(0)
+
     def close(self):
         if self.busy: messagebox.showinfo('Opération en cours','Attendez la fin de cette opération avant de fermer.'); return
         self.root.destroy()
@@ -283,8 +494,13 @@ class App:
     def start(self,title,fn):
         if self.busy:return
         self.busy=True; self.plan=[]; self.kind=None; self.apply.config(state='disabled'); self.status.set(title+'…')
+        self.pages.pack_forget()
+        self.results.pack(fill='both',expand=True)
+        self.title.config(text=title)
+        self.apply.pack_forget()
         for b in self.buttons:b.config(state='disabled')
-        self.output.config(state='normal'); self.output.delete('1.0','end'); self.output.config(state='disabled'); self.write(title)
+        self.output.config(state='normal'); self.output.delete('1.0','end'); self.output.config(state='disabled')
+        self.write('Opération en cours…')
         def worker():
             try:self.q.put(('result',fn()))
             except Exception as e:self.q.put(('result',(f'Erreur : {e}',None,[])))
@@ -292,20 +508,43 @@ class App:
     def poll(self):
         try:
             while True:
-                _,(msg,kind,plan)=self.q.get_nowait(); self.write(msg); self.log('Résultat privé non enregistré' if kind=='voice_text' or self.status.get().startswith(('Consultation du modèle local','Analyse locale de capture','Dictée ponctuelle','Proposition IA')) else msg); self.kind=kind; self.plan=plan; self.busy=False; self.status.set('Prêt')
+                event,data=self.q.get_nowait()
+                if event=='update_check':
+                    repo,caption=data
+                    try:
+                        if repo==config_repo():self.update_button.config(text=caption)
+                    except Exception:pass
+                    continue
+                msg,kind,plan=data
+                self.output.config(state='normal')
+                self.output.delete('1.0','end')
+                self.output.config(state='disabled')
+                if kind=='clean_direct':self.render_cleanup(plan)
+                else:
+                    self.write(msg)
+                    self.output.yview_moveto(0)
+                self.log('Résultat privé non enregistré' if kind=='voice_text' or self.status.get().startswith(('Consultation du modèle local','Analyse locale de capture','Dictée ponctuelle','Proposition IA')) else msg); self.kind=kind; self.plan=plan; self.busy=False; self.status.set('À confirmer' if plan and kind!='ai_route' else 'Prêt')
                 for b in self.buttons:b.config(state='normal')
-                self.apply.config(state='normal' if plan else 'disabled')
+                if plan and kind not in ('ai_route','voice_text'):
+                    caption={'clean_direct':'Supprimer les fichiers…','clean':'Mettre en quarantaine…',
+                             'purge':'Vider la quarantaine…','app_update':'Installer la mise à jour…',
+                             'app_rollback':'Restaurer la version…','desktop':'Ranger le bureau…',
+                             'settings':'Ouvrir les paramètres…','taskmgr':'Gestionnaire des tâches…'}.get(kind,'Appliquer le plan…')
+                    self.apply.config(text=caption,state='normal',bg='#ffaca6' if kind in ('clean_direct','purge') else MINT,
+                                      activebackground='#ffc2b8' if kind in ('clean_direct','purge') else '#91f4db')
+                    self.apply.pack(side='right',before=self.row_status)
                 if kind=='ai_route':
                     self.kind=None; self.plan=[]; self.apply.config(state='disabled')
                     actions={'diagnostic':self.dashboard,'nettoyage':self.clean,'demarrage':self.startup,'performance':self.performance,'gaming':self.preplay_diagnostic,'temperatures':self.temps,'bureau':self.desktop,'updates':self.updates}
                     if plan and plan[0] in actions and messagebox.askyesno('Outil proposé','Afficher le plan '+plan[0]+' ? Aucune modification ne sera effectuée.',default='no'):actions[plan[0]]()
                 if kind=='voice_text':
-                    self.entry.delete(0,'end'); self.entry.insert(0,msg); self.kind=None; self.plan=[]; self.apply.config(state='disabled')
+                    self.entry.delete(0,'end'); self.entry.insert(0,msg); self.refresh_hint(); self.kind=None; self.plan=[]; self.apply.config(state='disabled')
                 if kind=='restart':
                     messagebox.showinfo('Version modifiée',msg+'\nRelancez Lancer.bat.'); self.root.destroy(); return
         except queue.Empty:pass
         self.root.after(100,self.poll)
     def command(self):
+        if self.busy:return
         import unicodedata
         s=''.join(c for c in unicodedata.normalize('NFD',self.entry.get().lower()) if unicodedata.category(c)!='Mn')
         for words,fn in [(['mise a jour logiciel','maj logiciel','update logiciel'],self.app_updates),(['bureau'],self.desktop),(['temperature','chauffe'],self.temps),(['gaming','jouer','jeu'],self.preplay_diagnostic),(['demarrage'],self.startup),(['desinstalle','logiciel'],self.uninstall),(['mise a jour','update'],self.updates),(['repar'],self.repair),(['gros fichier'],self.large),(['nettoi','temporaire','inutile'],self.clean_direct),(['ram','processeur'],self.performance),(['optimis','diagnostic','analyse'],self.dashboard)]:
@@ -408,10 +647,20 @@ class App:
             if repo and not messagebox.askyesno('Source de confiance','Les futures mises à jour de '+repo+' pourront exécuter du code sur votre PC. Ne choisissez qu’un dépôt que vous contrôlez ou dont vous vérifiez le code. Confirmer ?',default='no'):return
             atomic_write(CONFIG,json.dumps({'repo':repo}).encode('utf-8'))
             self.plan=[]; self.kind=None; self.apply.config(state='disabled')
-            self.write('Dépôt de mise à jour : '+(repo or 'désactivé'))
+            self.update_button.config(text='MAJ logiciel')
+            messagebox.showinfo('Configuration','Dépôt de mise à jour : '+(repo or 'désactivé'))
         except Exception as e:messagebox.showerror('Configuration',str(e))
     def auto_updates(self):
-        if not self.busy:self.app_updates(automatic=True)
+        try:repo=config_repo()
+        except Exception:
+            self.update_button.config(text='Vérifier GitHub')
+            return
+        if not repo:return
+        def check():
+            try:caption='MAJ disponible' if get_release(repo) else 'Logiciel à jour'
+            except Exception:caption='Réessayer la MAJ'
+            self.q.put(('update_check',(repo,caption)))
+        threading.Thread(target=check,daemon=True).start()
     def app_updates(self,automatic=False):
         if self.busy:return
         try:repo=config_repo()
@@ -422,7 +671,7 @@ class App:
         def run():
             release=get_release(repo)
             if not release:return 'Version '+VERSION+' : aucune version stable plus récente.',None,[]
-            return ('Version installée : '+VERSION+'\nVersion disponible : '+release['tag']+'\nSource : '+repo+'\nSHA-256 : '+release['digest']+'\n\n'+release['notes']+'\n\nAppliquer le plan pour installer après confirmation. Sauvegarde automatique avant remplacement.','app_update',[release])
+            return ('Version installée : '+VERSION+'\nVersion disponible : '+release['tag']+'\nSource : '+repo+'\nSHA-256 : '+release['digest']+'\n\n'+release['notes']+'\n\nCliquez sur « Installer la mise à jour » puis confirmez. Sauvegarde automatique avant remplacement.','app_update',[release])
         self.start('Recherche de mises à jour du logiciel',run)
     def rollback(self):
         if self.busy:return
@@ -439,7 +688,7 @@ class App:
     def execute(self):
         if self.busy or not self.plan:return
         kind,plan=self.kind,self.plan[:]
-        if not messagebox.askyesno('Confirmation',f'Autoriser cette action ({kind}) sur {len(plan)} élément(s) ?\nConsultez le plan affiché avant de continuer.',default='no'):return
+        if not messagebox.askyesno('Confirmation',f'Autoriser cette action sur {len(plan)} élément(s) ?\nConsultez le plan affiché avant de continuer.',default='no'):return
         if kind in ('app_update','app_rollback') and not messagebox.askyesno('Confirmer le remplacement du logiciel','Seul optimizer.py sera remplacé. Une sauvegarde de la version actuelle sera créée. Le programme se fermera après le remplacement. Continuer ?',default='no'):return
         if kind=='clean_direct' and not messagebox.askyesno('Suppression définitive',f'Supprimer définitivement les {len(plan)} fichiers temporaires affichés ({human(sum(x[1] for x in plan))}) ? Cette action ne passe pas par la corbeille. Fermez vos applications avant de continuer.',default='no'):return
         if kind=='purge' and not messagebox.askyesno('Suppression définitive','Ces fichiers ne pourront plus être restaurés. Confirmez-vous la suppression ?',default='no'):return

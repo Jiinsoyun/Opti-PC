@@ -2,7 +2,7 @@
 
 Assistant personnel local pour Windows 11, en français, avec un mode SAFE et des actions manuelles soumises à confirmation.
 
-## Version 2.1.1 (prototype)
+## Version 2.2.0 (prototype)
 
 - Outils de diagnostic, nettoyage avec quarantaine, rangement du bureau, démarrage, réparation Windows et mises à jour.
 - Monitoring CPU/RAM/GPU et température NVIDIA, si le pilote fournit les mesures.
@@ -10,6 +10,8 @@ Assistant personnel local pour Windows 11, en français, avec un mode SAFE et de
 - Préférences locales et ouverture d'applications prédéfinies. Pas de pilotage autonome de la souris, ni de shell accessible au modèle.
 
 Le programme n'a pas encore été testé sur une machine Windows réelle. Les gains de performances ne sont pas garantis. Le modèle IA ne doit pas recevoir de données sensibles et ne peut pas exécuter des commandes libres.
+
+Nouvelle interface v2.2.0 — Sur l’accueil, cliquez sur une carte pour lancer une analyse. Les autres outils sont regroupés sous Fichiers, Performances, Windows, Assistant IA et Logiciel. La courbe de l’accueil est décorative. Pour consulter les mesures, ouvrez Suivi en direct. Retour annule la sélection en attente. La vérification automatique des versions indique le résultat en haut à droite sans changer de page.
 
 ## Installation et publication
 

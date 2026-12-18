@@ -1,4 +1,4 @@
-"""Tests hors réseau, hors interface et sans modification du vrai PC."""
+"""Tests hors réseau, sans modification du vrai PC."""
 import hashlib
 import importlib.util
 import io
@@ -135,6 +135,42 @@ class OptimizerTests(unittest.TestCase):
         self.assertIn("lecture seule", msg)
         query.assert_called_once()
         self.assertTrue(query.call_args.args[0].startswith("Get-Process |"))
+
+    def test_dashboard_and_cleanup_preview(self):
+        a = self.app
+        try:
+            root = a.tk.Tk()
+        except a.tk.TclError as exc:
+            if "display" in str(exc):
+                self.skipTest(str(exc))
+            raise
+        self.addCleanup(root.destroy)
+        with patch.object(a, "config_repo", return_value=""):
+            app = a.App(root)
+            root.geometry("890x610")
+            for name in app.groups:
+                app.show_group(name)
+                root.update_idletasks()
+                self.assertTrue(app.pages.winfo_ismapped())
+            app.show_group("Accueil")
+            items = [("example.tmp", 1048576, 0)]
+            with patch.object(a, "targeted_temp_scan", return_value=items):
+                app.clean_direct()
+                event = app.q.get(timeout=3)
+                app.q.put(event)
+                app.q.put(("update_check", ("example/repo", "MAJ disponible")))
+                app.poll()
+            root.update_idletasks()
+            self.assertIn("example.tmp", app.output.get("1.0", "end"))
+            self.assertEqual(app.plan, items)
+            self.assertTrue(app.apply.winfo_ismapped())
+            with patch.object(a.messagebox, "askyesno", side_effect=[True, False]) as ask:
+                app.execute()
+                self.assertEqual(ask.call_count, 2)
+                self.assertFalse(app.busy)
+            app.show_group("Accueil")
+            self.assertFalse(app.plan)
+            self.assertEqual(app.apply["state"], "disabled")
 
 if __name__ == "__main__":
     unittest.main()
