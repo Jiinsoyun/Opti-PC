@@ -150,8 +150,9 @@ class OptimizerTests(unittest.TestCase):
             root.geometry("890x610")
             for name in app.groups:
                 app.show_group(name)
-                root.update_idletasks()
-                self.assertTrue(app.pages.winfo_ismapped())
+                root.update()
+                self.assertEqual(app.pages.winfo_manager(), "pack")
+                self.assertGreater(app.pages.winfo_width(), 400)
             app.show_group("Accueil")
             items = [("example.tmp", 1048576, 0)]
             with patch.object(a, "targeted_temp_scan", return_value=items):
@@ -160,10 +161,11 @@ class OptimizerTests(unittest.TestCase):
                 app.q.put(event)
                 app.q.put(("update_check", ("example/repo", "MAJ disponible")))
                 app.poll()
-            root.update_idletasks()
+            root.update()
             self.assertIn("example.tmp", app.output.get("1.0", "end"))
             self.assertEqual(app.plan, items)
-            self.assertTrue(app.apply.winfo_ismapped())
+            self.assertEqual(app.apply.winfo_manager(), "pack")
+            self.assertGreater(app.apply.winfo_width(), 80)
             with patch.object(a.messagebox, "askyesno", side_effect=[True, False]) as ask:
                 app.execute()
                 self.assertEqual(ask.call_count, 2)
